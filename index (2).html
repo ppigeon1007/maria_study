@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>마리아실 자습실 예약</title>
+<style>
+  :root {
+    --bg:#ffffff; --surface:#f6f8fc; --border:#dde3ee;
+    --primary:#3a6fd8; --primary-light:#dce8fb;
+    --mine:#1a9e5c; --mine-light:#d2f0e4;
+    --taken:#edf0f7; --taken-text:#8a9bb5;
+    --empty-border:#c5d2e8; --text:#18243a; --text-sub:#5a6a82;
+    --radius:10px; --seat:70px;
+    --ai-bg:#f0f4ff; --ai-border:#b8c8f0; --ai-label:#3a6fd8;
+    --ma-bg:#f0faf5; --ma-border:#a8d8c0; --ma-label:#1a8a52;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column;}
+
+  /* ── Header ── */
+  header{background:var(--bg);border-bottom:1.5px solid var(--border);padding:13px 24px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100;gap:10px;flex-wrap:wrap;}
+  .hd-left{display:flex;align-items:center;gap:10px;}
+  .hd-title{font-size:17px;font-weight:700;}
+  .hd-badge{font-size:11px;font-weight:600;background:var(--primary-light);color:var(--primary);border-radius:20px;padding:3px 10px;}
+  .hd-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+  #clockDisplay{font-size:13px;color:var(--text-sub);font-weight:500;}
+  .sync-indicator{font-size:11px;padding:3px 10px;border-radius:20px;font-weight:600;transition:all .3s;}
+  .sync-indicator.syncing{background:#fff8dc;color:#b8860b;}
+  .sync-indicator.ok{background:#e6f9ee;color:#1a7a42;}
+  .sync-indicator.err{background:#fde8e8;color:#c0392b;}
+  .admin-btn{font-size:12px;font-weight:700;padding:6px 14px;border-radius:20px;border:1.5px solid var(--border);background:var(--surface);color:var(--text-sub);cursor:pointer;transition:all .15s;font-family:inherit;white-space:nowrap;}
+  .admin-btn:hover{border-color:var(--primary);color:var(--primary);}
+  .admin-btn.active{background:#fde8e8;border-color:#e04040;color:#c0392b;}
+
+  /* ── Tabs ── */
+  .tab-section{background:var(--bg);padding:12px 20px 0;border-bottom:1px solid var(--border);}
+  .day-tabs{display:flex;gap:4px;margin-bottom:10px;}
+  .day-tab{flex:1;max-width:78px;padding:8px 0;border:1.5px solid var(--border);border-radius:8px 8px 0 0;border-bottom:none;background:var(--surface);font-size:14px;font-weight:700;cursor:pointer;color:var(--text-sub);text-align:center;transition:all .15s;}
+  .day-tab.active{background:var(--primary);border-color:var(--primary);color:#fff;}
+  .day-tab:hover:not(.active){background:var(--primary-light);color:var(--primary);border-color:var(--primary);}
+  .period-tabs{display:flex;gap:6px;}
+  .period-tab{padding:7px 20px;border:1.5px solid var(--border);border-radius:7px 7px 0 0;border-bottom:none;background:var(--surface);font-size:13px;font-weight:600;cursor:pointer;color:var(--text-sub);transition:all .15s;}
+  .period-tab.active{background:#fff;border-color:var(--primary);color:var(--primary);position:relative;top:1px;border-bottom:2px solid #fff;}
+  .period-tab:hover:not(.active){color:var(--primary);border-color:var(--primary-light);}
+
+  /* ── Main ── */
+  .main-wrap{display:flex;flex:1;align-items:stretch;}
+  .arrow-btn{width:44px;display:flex;align-items:center;justify-content:center;background:none;border:none;cursor:pointer;font-size:26px;color:var(--text-sub);flex-shrink:0;transition:color .15s,background .15s;}
+  .arrow-btn:hover{color:var(--primary);background:var(--primary-light);}
+  .content{flex:1;padding:20px 14px 24px;overflow-x:auto;}
+
+  /* ── Stats ── */
+  .stats-bar{display:flex;gap:14px;justify-content:center;padding:0 0 16px;font-size:13px;flex-wrap:wrap;}
+  .stat{color:var(--text-sub);}
+  .stat strong{color:var(--text);font-weight:700;}
+  .stat.avail strong{color:var(--primary);}
+
+  /* ── Loading overlay ── */
+  .loading-overlay{display:none;position:fixed;inset:0;background:rgba(255,255,255,.72);z-index:150;align-items:center;justify-content:center;flex-direction:column;gap:12px;}
+  .loading-overlay.show{display:flex;}
+  .spinner{width:36px;height:36px;border:3.5px solid var(--border);border-top-color:var(--primary);border-radius:50%;animation:spin .7s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  .loading-text{font-size:13px;color:var(--text-sub);font-weight:600;}
+
+  /* ── Admin panel ── */
+  .admin-panel{display:none;max-width:960px;margin:0 auto 18px;border:1.5px solid #f3c6c6;background:#fff6f6;border-radius:12px;padding:14px 16px;}
+  .admin-panel-title{font-size:13px;font-weight:800;color:#c0392b;margin-bottom:10px;}
+  .admin-empty{font-size:12px;color:var(--text-sub);}
+  .admin-table-wrap{overflow-x:auto;}
+  .admin-table{display:flex;flex-direction:column;gap:4px;font-size:12px;min-width:500px;}
+  .admin-row{display:grid;grid-template-columns:70px 56px 70px 1fr 110px 64px;gap:8px;align-items:center;padding:6px 8px;border-radius:6px;background:#fff;}
+  .admin-row.admin-head{font-weight:700;color:var(--text-sub);background:transparent;}
+  .admin-pw{font-family:'Courier New',monospace;font-weight:700;color:#c0392b;}
+  .admin-cancel-btn{font-size:11px;font-weight:700;padding:4px 10px;border-radius:6px;border:1px solid #e04040;background:#fff;color:#e04040;cursor:pointer;font-family:inherit;transition:all .15s;}
+  .admin-cancel-btn:hover{background:#e04040;color:#fff;}
+
+  /* ── Room cards ── */
+  .rooms-wrapper{display:flex;gap:20px;justify-content:center;align-items:flex-start;flex-wrap:wrap;}
+  .room-card{border-radius:14px;border:2px solid;padding:16px 18px 18px;}
+  .room-card.ai-card{background:var(--ai-bg);border-color:var(--ai-border);}
+  .room-card.maria-card{background:var(--ma-bg);border-color:var(--ma-border);}
+  .room-header{display:flex;align-items:center;gap:8px;margin-bottom:14px;}
+  .room-icon{width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;color:#fff;flex-shrink:0;}
+  .ai-card .room-icon{background:var(--ai-label);}
+  .maria-card .room-icon{background:var(--ma-label);}
+  .room-title{font-size:14px;font-weight:800;letter-spacing:.02em;}
+  .ai-card .room-title{color:var(--ai-label);}
+  .maria-card .room-title{color:var(--ma-label);}
+  .room-count{font-size:11px;font-weight:600;margin-left:auto;padding:2px 8px;border-radius:20px;}
+  .ai-card .room-count{background:#c8d8f8;color:var(--ai-label);}
+  .maria-card .room-count{background:#b8e8d0;color:var(--ma-label);}
+  .room-avail{font-size:11px;color:var(--text-sub);margin-bottom:10px;text-align:right;}
+  .room-avail strong{color:inherit;font-weight:700;}
+
+  /* ── Seat layout ── */
+  .seat-section{display:flex;gap:10px;align-items:flex-start;}
+  .seat-col{display:flex;flex-direction:column;gap:7px;}
+  .seat-row{display:flex;gap:7px;}
+  .col-gap{width:16px;flex-shrink:0;}
+
+  /* ── Seat ── */
+  .seat{width:var(--seat);height:var(--seat);border-radius:var(--radius);border:1.5px solid var(--empty-border);background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;position:relative;transition:transform .12s,box-shadow .12s,background .15s,border-color .15s;user-select:none;flex-shrink:0;}
+  .seat:hover{transform:translateY(-2px);box-shadow:0 4px 16px rgba(58,111,216,.18);border-color:var(--primary);}
+  .seat-num{position:absolute;top:5px;right:7px;font-size:9px;font-weight:700;color:var(--text-sub);line-height:1;}
+  .seat-info{display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none;}
+  .seat-grade{font-size:11px;font-weight:700;color:var(--taken-text);}
+  .seat-name{font-size:12px;font-weight:700;color:var(--taken-text);}
+  .seat.taken{background:var(--taken);border-color:#c5cedf;}
+  .seat.mine{background:var(--mine-light);border-color:var(--mine);box-shadow:0 0 0 2px rgba(26,158,92,.22);}
+  .seat.mine .seat-num,.seat.mine .seat-grade{color:var(--mine);}
+  .seat.mine .seat-name{color:var(--mine);font-size:13px;}
+  .seat.mine:hover{border-color:var(--mine);}
+  body.admin-mode .seat.taken:hover,.seat.mine:hover{border-color:#e04040;box-shadow:0 4px 16px rgba(224,64,64,.18);}
+
+  /* ── Legend & Print ── */
+  .legend{display:flex;gap:20px;justify-content:center;padding:16px 0 4px;flex-wrap:wrap;}
+  .legend-item{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-sub);}
+  .legend-dot{width:16px;height:16px;border-radius:4px;border:1.5px solid;}
+  .ld-empty{background:#fff;border-color:var(--empty-border);}
+  .ld-taken{background:var(--taken);border-color:#c5cedf;}
+  .ld-mine{background:var(--mine-light);border-color:var(--mine);}
+  .print-bar{display:flex;justify-content:center;padding:12px 0 4px;}
+  .print-btn{display:flex;align-items:center;gap:8px;padding:9px 22px;border:1.5px solid var(--border);border-radius:9px;background:var(--surface);font-size:13px;font-weight:600;color:var(--text-sub);cursor:pointer;font-family:inherit;transition:all .15s;}
+  .print-btn:hover{border-color:var(--primary);color:var(--primary);background:var(--primary-light);}
+
+  /* ── Notice ── */
+  .notice-section{border-top:1px solid var(--border);padding:16px 24px 22px;background:var(--surface);}
+  .notice-title{font-size:12px;font-weight:700;color:var(--text-sub);margin-bottom:8px;}
+  .notice-list{list-style:none;display:flex;flex-direction:column;gap:4px;}
+  .notice-list li{font-size:12px;color:var(--text-sub);padding-left:12px;position:relative;}
+  .notice-list li::before{content:'·';position:absolute;left:0;}
+
+  /* ── Modal ── */
+  .modal-overlay{display:none;position:fixed;inset:0;background:rgba(18,28,48,.45);z-index:200;align-items:center;justify-content:center;}
+  .modal-overlay.show{display:flex;}
+  .modal{background:#fff;border-radius:16px;padding:28px 28px 22px;width:320px;max-width:92vw;box-shadow:0 12px 48px rgba(18,36,80,.18);animation:popIn .16s ease;}
+  @keyframes popIn{from{transform:scale(.93);opacity:.5;}to{transform:scale(1);opacity:1;}}
+  .modal-title{font-size:16px;font-weight:700;margin-bottom:5px;}
+  .modal-sub{font-size:13px;color:var(--text-sub);margin-bottom:18px;line-height:1.5;}
+  .input-group{margin-bottom:13px;}
+  .input-group label{display:block;font-size:12px;font-weight:600;color:var(--text-sub);margin-bottom:5px;}
+  .modal-input{width:100%;padding:9px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:14px;font-family:inherit;outline:none;color:var(--text);transition:border-color .15s;}
+  .modal-input:focus{border-color:var(--primary);}
+  .modal-error{font-size:12px;color:#e04040;margin-bottom:8px;display:none;}
+  .modal-btns{display:flex;gap:8px;margin-top:6px;}
+  .btn{flex:1;padding:11px 0;border-radius:9px;border:none;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;transition:opacity .12s,transform .1s;}
+  .btn:active{transform:scale(.97);}
+  .btn-primary{background:var(--primary);color:#fff;}
+  .btn-primary:hover{opacity:.88;}
+  .btn-outline{background:var(--surface);color:var(--text-sub);border:1.5px solid var(--border);}
+  .btn-outline:hover{background:var(--border);}
+  .btn-danger{background:#e04040;color:#fff;}
+  .btn-danger:hover{opacity:.88;}
+
+  /* ── Print ── */
+  @media print{
+    header,.tab-section,.arrow-btn,.print-bar,.notice-section,.legend,.stats-bar,.modal-overlay,.admin-panel,.loading-overlay{display:none !important;}
+    .content{padding:0;}
+    .rooms-wrapper{flex-wrap:nowrap;}
+    .room-card{border:1.5px solid #ccc !important;background:#fff !important;}
+    :root{--seat:54px;}
+  }
+  /* ── 반응형 좌석 배율 ── */
+  @media(max-width:900px){
+    :root{--seat:60px;}
+    .rooms-wrapper{gap:16px;}
+    .content{padding:16px 8px 22px;}
+  }
+  @media(max-width:700px){
+    :root{--seat:50px;}
+    .rooms-wrapper{gap:14px;justify-content:flex-start;}
+    .content{padding:14px 4px 20px;}
+    .room-card{padding:12px 10px 14px;}
+    .admin-row{grid-template-columns:60px 48px 58px 1fr 88px 52px;font-size:11px;}
+    .seat-num{font-size:8px;}
+    .seat-grade{font-size:10px;}
+    .seat-name{font-size:11px;}
+  }
+  @media(max-width:480px){
+    :root{--seat:38px;}
+    .rooms-wrapper{gap:8px;}
+    .content{padding:10px 2px 16px;}
+    .room-card{padding:8px 6px 10px;border-radius:10px;}
+    .room-header{margin-bottom:8px;}
+    .room-title{font-size:12px;}
+    .seat-section{gap:4px;}
+    .seat-col{gap:3px;}
+    .seat-row{gap:3px;}
+    .col-gap{width:6px;}
+    .seat-num{top:2px;right:3px;font-size:6.5px;}
+    .seat-grade{font-size:8px;}
+    .seat-name{font-size:9px;}
+    header{padding:10px 12px;}
+    .hd-title{font-size:14px;}
+    .hd-badge{display:none;}
+  }
+  @media(max-width:360px){
+    :root{--seat:30px;}
+    .seat-num{display:none;}
+    .seat-grade{font-size:7px;}
+    .seat-name{display:none;}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hd-left">
+    <span class="hd-title">📚 마리아실 자습실</span>
+    <span class="hd-badge">AI&MARIA실</span>
+  </div>
+  <div class="hd-right">
+    <span class="sync-indicator ok" id="syncIndicator">● 연결됨</span>
+    <span id="clockDisplay"></span>
+    <button class="admin-btn" id="adminBtn" onclick="toggleAdmin()">🔒 관리자</button>
+  </div>
+</header>
+
+<div class="tab-section">
+  <div class="day-tabs">
+    <button class="day-tab" data-day="0" onclick="selectDay(0)">월</button>
+    <button class="day-tab" data-day="1" onclick="selectDay(1)">화</button>
+    <button class="day-tab" data-day="2" onclick="selectDay(2)">수</button>
+    <button class="day-tab" data-day="3" onclick="selectDay(3)">목</button>
+    <button class="day-tab" data-day="4" onclick="selectDay(4)">금</button>
+  </div>
+  <div class="period-tabs">
+    <button class="period-tab" data-period="p8"    onclick="selectPeriod('p8')">8교시</button>
+    <button class="period-tab" data-period="night" onclick="selectPeriod('night')">야간자습</button>
+  </div>
+</div>
+
+<div class="main-wrap">
+  <button class="arrow-btn" onclick="prevSlot()">&#8249;</button>
+  <div class="content">
+    <div class="stats-bar" id="statsBar"></div>
+    <div class="admin-panel" id="adminPanel"></div>
+    <div class="rooms-wrapper">
+      <div class="room-card ai-card">
+        <div class="room-header">
+          <div class="room-icon">AI</div>
+          <span class="room-title">AI실</span>
+          <span class="room-count">36석</span>
+        </div>
+        <div class="room-avail" id="aiAvail"></div>
+        <div class="seat-section">
+          <div class="seat-col" id="aiSec1"></div>
+          <div class="col-gap"></div>
+          <div class="seat-col" id="aiSec2"></div>
+          <div class="col-gap"></div>
+          <div class="seat-col" id="aiSec3"></div>
+        </div>
+      </div>
+      <div class="room-card maria-card">
+        <div class="room-header">
+          <div class="room-icon">M</div>
+          <span class="room-title">MARIA실</span>
+          <span class="room-count">64석</span>
+        </div>
+        <div class="room-avail" id="mariaAvail"></div>
+        <div id="mariaSection"></div>
+      </div>
+    </div>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-dot ld-empty"></div>빈 자리</div>
+      <div class="legend-item"><div class="legend-dot ld-taken"></div>예약됨</div>
+      <div class="legend-item"><div class="legend-dot ld-mine"></div>내 자리</div>
+    </div>
+    <div class="print-bar">
+      <button class="print-btn" onclick="window.print()">🖨️&nbsp; 좌석표 프린트</button>
+    </div>
+  </div>
+  <button class="arrow-btn" onclick="nextSlot()">&#8250;</button>
+</div>
+
+<div class="notice-section">
+  <div class="notice-title">📋 자습실 이용 유의사항</div>
+  <ul class="notice-list">
+    <li>예약은 해당 월에 한해 유효하며, 매월 초 예약이 새로 오픈됩니다.</li>
+    <li>본인이 예약한 자리에만 착석하여 주십시오.</li>
+    <li>자습실 내에서는 정숙을 유지하고 타인에게 방해가 되는 행동을 삼가 주십시오.</li>
+    <li>음식물 반입은 금지되어 있습니다. (밀폐 음료 용기 허용)</li>
+    <li>사용 후 주변을 정리정돈하고 퇴실하여 주십시오.</li>
+    <li>무단 자리 변경 시 예약이 취소될 수 있습니다. 자리 변경을 희망하는 경우 담당 선생님(관리자)에게 문의해 주십시오.</li>
+    <li>예약 취소용 비밀번호를 잊은 경우 담당 선생님(관리자)에게 문의해 주십시오.</li>
+  </ul>
+</div>
+
+<!-- 로딩 오버레이 -->
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="spinner"></div>
+  <div class="loading-text" id="loadingText">처리 중...</div>
+</div>
+
+<!-- 예약 모달 -->
+<div class="modal-overlay" id="reserveModal">
+  <div class="modal">
+    <div class="modal-title">해당 자리를 예약하시겠습니까?</div>
+    <div class="modal-sub" id="reserveSub"></div>
+    <div class="input-group">
+      <label>학번 (예: 30101)</label>
+      <input class="modal-input" id="inGrade" type="text" maxlength="6" placeholder="학년반번호 입력">
+    </div>
+    <div class="input-group">
+      <label>이름</label>
+      <input class="modal-input" id="inName" type="text" maxlength="8" placeholder="이름 입력">
+    </div>
+    <div class="input-group">
+      <label>비밀번호 (4자리 이상, 취소 시 필요)</label>
+      <input class="modal-input" id="inPw" type="password" maxlength="12" placeholder="비밀번호 설정">
+    </div>
+    <div class="modal-error" id="reserveErr"></div>
+    <div class="modal-btns">
+      <button class="btn btn-outline" onclick="closeModal('reserveModal')">예약 취소</button>
+      <button class="btn btn-primary" onclick="confirmReserve()">예약하기</button>
+    </div>
+  </div>
+</div>
+
+<!-- 비밀번호 확인 모달 -->
+<div class="modal-overlay" id="pwModal">
+  <div class="modal">
+    <div class="modal-title">비밀번호를 입력하세요</div>
+    <div class="modal-sub" id="pwSub"></div>
+    <div class="input-group">
+      <label>비밀번호</label>
+      <input class="modal-input" id="pwInput" type="password" maxlength="12" placeholder="예약 시 설정한 비밀번호">
+    </div>
+    <div class="modal-error" id="pwErr"></div>
+    <div class="modal-btns">
+      <button class="btn btn-outline" onclick="closeModal('pwModal')">취소</button>
+      <button class="btn btn-primary" onclick="confirmPwCheck()">확인</button>
+    </div>
+  </div>
+</div>
+
+<!-- 예약 취소 확인 모달 -->
+<div class="modal-overlay" id="cancelModal">
+  <div class="modal">
+    <div class="modal-title">예약을 취소하시겠습니까?</div>
+    <div class="modal-sub" id="cancelSub"></div>
+    <div class="modal-btns">
+      <button class="btn btn-outline" onclick="state.cancelCallback=null;closeModal('cancelModal')">아니오</button>
+      <button class="btn btn-danger"  onclick="confirmCancel()">예</button>
+    </div>
+  </div>
+</div>
+
+<!-- 관리자 로그인 모달 -->
+<div class="modal-overlay" id="adminLoginModal">
+  <div class="modal">
+    <div class="modal-title">관리자 비밀번호를 입력하세요</div>
+    <div class="modal-sub">전체 예약 현황 조회 및 좌석 취소 권한이 부여됩니다.</div>
+    <div class="input-group">
+      <label>관리자 비밀번호</label>
+      <input class="modal-input" id="adminPwInput" type="password" maxlength="20" placeholder="비밀번호 입력">
+    </div>
+    <div class="modal-error" id="adminPwErr"></div>
+    <div class="modal-btns">
+      <button class="btn btn-outline" onclick="closeModal('adminLoginModal')">취소</button>
+      <button class="btn btn-primary" onclick="confirmAdminLogin()">확인</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════
+//  설정값 (Python에서 자동 주입)
+// ══════════════════════════════════════════
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzb8pk6k-rg5_u_7B6TeFs91BmvtppNpG8eDPRyxWX3aKJLGun5b0BiIP-0lW3OZgYo/exec;
+const ADMIN_PW   = "sale15130";
+
+// ══════════════════════════════════════════
+//  상태
+// ══════════════════════════════════════════
+const DAYS    = ['월','화','수','목','금'];
+const PERIODS = { p8:'8교시', night:'야간자습' };
+
+const state = {
+  day: 0, period: 'p8',
+  reservations: {},    // key → {grade, name, password}
+  isAdmin: false,
+  pending: null,
+  cancelCallback: null
+};
+
+let mySeats = new Set();  // 이 기기에서 예약한 좌석
+
+function rKey(d,p,room,num){ return `${d}-${p}-${room}-${num}`; }
+
+// mySeats 로컬 저장 (다른 데이터는 모두 Sheets에서)
+function saveMySeats(){ try{ localStorage.setItem('mySeats',JSON.stringify([...mySeats])); }catch(e){} }
+function loadMySeats(){ try{ const d=localStorage.getItem('mySeats'); if(d) mySeats=new Set(JSON.parse(d)); }catch(e){} }
+
+// ══════════════════════════════════════════
+//  Google Sheets API 통신
+// ══════════════════════════════════════════
+let autoRefreshTimer = null;
+
+function setSyncStatus(status, msg){
+  const el = document.getElementById('syncIndicator');
+  el.className = 'sync-indicator ' + status;
+  el.textContent = msg;
+}
+
+function showLoading(msg='처리 중...'){
+  document.getElementById('loadingText').textContent = msg;
+  document.getElementById('loadingOverlay').classList.add('show');
+}
+function hideLoading(){
+  document.getElementById('loadingOverlay').classList.remove('show');
+}
+
+// 전체 예약 데이터 가져오기
+async function fetchData(){
+  setSyncStatus('syncing','● 동기화 중...');
+  try{
+    const res = await fetch(`${SCRIPT_URL}?action=getAll`, {method:'GET'});
+    const json = await res.json();
+    if(json.ok){
+      state.reservations = json.data || {};
+      setSyncStatus('ok','● 연결됨');
+    } else {
+      setSyncStatus('err','● 오류');
+    }
+  } catch(e){
+    setSyncStatus('err','● 연결 실패');
+  }
+  render();
+}
+
+// 예약 추가
+async function apiReserve(key, grade, name, password){
+  showLoading('예약 저장 중...');
+  try{
+    const res = await fetch(SCRIPT_URL, {
+      method:'POST',
+      body: JSON.stringify({ action:'reserve', key, grade, name, password })
+    });
+    const json = await res.json();
+    hideLoading();
+    if(json.ok){
+      state.reservations[key] = {grade, name, password};
+      mySeats.add(key); saveMySeats();
+      render();
+      scheduleRefresh();
+      return true;
+    } else {
+      alert(json.msg || '예약에 실패했습니다. 다시 시도해 주세요.');
+      await fetchData();
+      return false;
+    }
+  } catch(e){
+    hideLoading();
+    alert('네트워크 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.');
+    await fetchData();
+    return false;
+  }
+}
+
+// 예약 취소
+async function apiCancel(key){
+  showLoading('예약 취소 중...');
+  try{
+    const res = await fetch(SCRIPT_URL, {
+      method:'POST',
+      body: JSON.stringify({ action:'cancel', key })
+    });
+    const json = await res.json();
+    hideLoading();
+    if(json.ok){
+      delete state.reservations[key];
+      mySeats.delete(key); saveMySeats();
+      render();
+    } else {
+      alert(json.msg || '취소에 실패했습니다.');
+      await fetchData();
+    }
+  } catch(e){
+    hideLoading();
+    alert('네트워크 오류가 발생했습니다.');
+    await fetchData();
+  }
+}
+
+// 30초마다 자동 갱신
+function scheduleRefresh(){
+  if(autoRefreshTimer) clearTimeout(autoRefreshTimer);
+  autoRefreshTimer = setTimeout(fetchData, 30000);
+}
+
+// ══════════════════════════════════════════
+//  좌석 DOM
+// ══════════════════════════════════════════
+function makeSeat(room, num){
+  const key = rKey(state.day, state.period, room, num);
+  const res = state.reservations[key];
+  const isMine = !!res && mySeats.has(key);
+
+  const el = document.createElement('div');
+  el.className = 'seat' + (res ? (isMine ? ' mine' : ' taken') : '');
+  el.onclick = () => seatClick(room, num);
+
+  const nEl = document.createElement('div');
+  nEl.className = 'seat-num';
+  nEl.textContent = num;
+  el.appendChild(nEl);
+
+  if(res){
+    const info = document.createElement('div');
+    info.className = 'seat-info';
+    const g = document.createElement('div');
+    g.className = 'seat-grade'; g.textContent = res.grade;
+    const n = document.createElement('div');
+    n.className = 'seat-name';  n.textContent = res.name;
+    info.appendChild(g); info.appendChild(n);
+    el.appendChild(info);
+  }
+  return el;
+}
+
+function seatClick(room, num){
+  const key = rKey(state.day, state.period, room, num);
+  const res  = state.reservations[key];
+  if(!res)              openReserve(room, num);
+  else if(state.isAdmin) openAdminCancel(room, num);
+  else                   openPasswordCheck(room, num);
+}
+
+// AI실: 3섹션 × 2열 × 6행 = 36석
+function renderAI(){
+  [['aiSec1',0],['aiSec2',12],['aiSec3',24]].forEach(([id,off])=>{
+    const sec = document.getElementById(id);
+    sec.innerHTML = '';
+    for(let r=0;r<6;r++){
+      const row = document.createElement('div'); row.className='seat-row';
+      row.appendChild(makeSeat('ai',off+r*2+1));
+      row.appendChild(makeSeat('ai',off+r*2+2));
+      sec.appendChild(row);
+    }
+  });
+  let t=0; for(let i=1;i<=36;i++) if(state.reservations[rKey(state.day,state.period,'ai',i)]) t++;
+  document.getElementById('aiAvail').innerHTML=`빈 자리 <strong>${36-t}</strong> / 36`;
+}
+
+// 마리아실: 왼열(1-12) | 중앙(13-48) | 오른열(49-56) + 하단(57-64)
+function renderMaria(){
+  const wrap = document.getElementById('mariaSection');
+  wrap.innerHTML='';
+
+  const topRow=document.createElement('div'); topRow.className='seat-section';
+
+  const lc=document.createElement('div'); lc.className='seat-col';
+  for(let i=1;i<=12;i++) lc.appendChild(makeSeat('maria',i));
+  topRow.appendChild(lc); topRow.appendChild(makeGap());
+
+  const mc=document.createElement('div'); mc.className='seat-col';
+  for(let r=0;r<6;r++){
+    const row=document.createElement('div'); row.className='seat-row';
+    for(let c=0;c<6;c++) row.appendChild(makeSeat('maria',13+c*6+r));
+    mc.appendChild(row);
+  }
+  topRow.appendChild(mc); topRow.appendChild(makeGap());
+
+  const rc=document.createElement('div'); rc.className='seat-col';
+  for(let i=49;i<=56;i++) rc.appendChild(makeSeat('maria',i));
+  topRow.appendChild(rc);
+
+  wrap.appendChild(topRow);
+
+  const bg=document.createElement('div'); bg.style.height='14px'; wrap.appendChild(bg);
+
+  const bw=document.createElement('div'); bw.className='seat-col';
+  bw.style.marginLeft='calc(var(--seat) + 16px + 16px)';
+
+  const br1=document.createElement('div'); br1.className='seat-row';
+  [57,59,61,63].forEach(n=>br1.appendChild(makeSeat('maria',n)));
+  const br2=document.createElement('div'); br2.className='seat-row';
+  [58,60,62,64].forEach(n=>br2.appendChild(makeSeat('maria',n)));
+
+  bw.appendChild(br1); bw.appendChild(br2); wrap.appendChild(bw);
+
+  let t=0; for(let i=1;i<=64;i++) if(state.reservations[rKey(state.day,state.period,'maria',i)]) t++;
+  document.getElementById('mariaAvail').innerHTML=`빈 자리 <strong>${64-t}</strong> / 64`;
+}
+
+function makeGap(){ const d=document.createElement('div'); d.className='col-gap'; return d; }
+
+// ── 통계 & 관리자 패널 ──
+function updateStats(){
+  let total=0,taken=0;
+  for(let i=1;i<=36;i++){ total++; if(state.reservations[rKey(state.day,state.period,'ai',i)]) taken++; }
+  for(let i=1;i<=64;i++){ total++; if(state.reservations[rKey(state.day,state.period,'maria',i)]) taken++; }
+  document.getElementById('statsBar').innerHTML=
+    `<div class="stat"><strong>${DAYS[state.day]}요일</strong> ${PERIODS[state.period]}</div>
+     <div class="stat avail">전체 빈 자리 <strong>${total-taken}</strong></div>
+     <div class="stat">예약 <strong>${taken}</strong> / 전체 <strong>${total}</strong></div>`;
+}
+
+function renderAdminPanel(){
+  const panel=document.getElementById('adminPanel');
+  if(!state.isAdmin){ panel.style.display='none'; panel.innerHTML=''; return; }
+
+  const rows=[];
+  for(let i=1;i<=36;i++){
+    const key=rKey(state.day,state.period,'ai',i);
+    if(state.reservations[key]) rows.push({label:'AI실',num:i,key,...state.reservations[key]});
+  }
+  for(let i=1;i<=64;i++){
+    const key=rKey(state.day,state.period,'maria',i);
+    if(state.reservations[key]) rows.push({label:'MARIA실',num:i,key,...state.reservations[key]});
+  }
+
+  let html=`<div class="admin-panel-title">🔓 관리자 모드 · ${DAYS[state.day]}요일 ${PERIODS[state.period]} 예약 현황 (${rows.length}건)</div>`;
+  if(!rows.length){
+    html+='<div class="admin-empty">현재 시간대에 예약된 좌석이 없습니다.</div>';
+  } else {
+    html+='<div class="admin-table-wrap"><div class="admin-table">';
+    html+='<div class="admin-row admin-head"><div>구역</div><div>좌석</div><div>학번</div><div>이름</div><div>비밀번호</div><div></div></div>';
+    rows.forEach(r=>{
+      html+=`<div class="admin-row">
+        <div>${r.label}</div><div>${r.num}번</div><div>${r.grade}</div><div>${r.name}</div>
+        <div class="admin-pw">${r.password}</div>
+        <div><button class="admin-cancel-btn" onclick="adminCancelDirect('${r.key}')">취소</button></div>
+      </div>`;
+    });
+    html+='</div></div>';
+  }
+  panel.innerHTML=html; panel.style.display='block';
+}
+
+function render(){
+  renderAI(); renderMaria(); updateStats(); renderAdminPanel();
+  document.querySelectorAll('.day-tab').forEach(t=>t.classList.toggle('active',+t.dataset.day===state.day));
+  document.querySelectorAll('.period-tab').forEach(t=>t.classList.toggle('active',t.dataset.period===state.period));
+  document.body.classList.toggle('admin-mode',state.isAdmin);
+  const btn=document.getElementById('adminBtn');
+  btn.textContent = state.isAdmin ? '🔓 관리자 모드 종료' : '🔒 관리자';
+  btn.classList.toggle('active',state.isAdmin);
+}
+
+// ══════════════════════════════════════════
+//  네비게이션
+// ══════════════════════════════════════════
+const SLOTS=[0,1,2,3,4].flatMap(d=>['p8','night'].map(p=>({day:d,period:p})));
+function slotIdx(){ return SLOTS.findIndex(s=>s.day===state.day&&s.period===state.period); }
+function prevSlot(){ const i=slotIdx(); if(i>0){ state.day=SLOTS[i-1].day; state.period=SLOTS[i-1].period; fetchData(); } }
+function nextSlot(){ const i=slotIdx(); if(i<SLOTS.length-1){ state.day=SLOTS[i+1].day; state.period=SLOTS[i+1].period; fetchData(); } }
+function selectDay(d){ state.day=d; fetchData(); }
+function selectPeriod(p){ state.period=p; fetchData(); }
+
+// ══════════════════════════════════════════
+//  모달 로직
+// ══════════════════════════════════════════
+function openReserve(room,num){
+  state.pending={room,num};
+  const lbl=room==='ai'?'AI실':'MARIA실';
+  document.getElementById('reserveSub').textContent=`${DAYS[state.day]}요일 ${PERIODS[state.period]} · ${lbl} ${num}번`;
+  ['inGrade','inName','inPw'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('reserveErr').style.display='none';
+  document.getElementById('reserveModal').classList.add('show');
+  setTimeout(()=>document.getElementById('inGrade').focus(),80);
+}
+
+async function confirmReserve(){
+  const grade=document.getElementById('inGrade').value.trim();
+  const name =document.getElementById('inName').value.trim();
+  const pw   =document.getElementById('inPw').value.trim();
+  const errEl=document.getElementById('reserveErr');
+
+  if(!grade||!name||!pw){ errEl.textContent='학번, 이름, 비밀번호를 모두 입력해 주세요.'; errEl.style.display='block'; return; }
+  if(!/^\d{4,6}$/.test(grade)){ errEl.textContent='학번은 숫자 4~6자리로 입력해 주세요. (예: 30101)'; errEl.style.display='block'; return; }
+  if(pw.length<4){ errEl.textContent='비밀번호는 4자리 이상 입력해 주세요.'; errEl.style.display='block'; return; }
+
+  // 중복 예약 확인 (동일 요일·시간대에 동일 학번)
+  const dup=Object.entries(state.reservations).find(([k,v])=>{
+    const parts=k.split('-'); return +parts[0]===state.day&&parts[1]===state.period&&v.grade===grade&&v.name===name;
+  });
+  if(dup){ errEl.textContent='이미 이 시간대에 예약한 자리가 있습니다.'; errEl.style.display='block'; return; }
+
+  const {room,num}=state.pending;
+  const key=rKey(state.day,state.period,room,num);
+  closeModal('reserveModal');
+  await apiReserve(key,grade,name,pw);
+}
+
+function openPasswordCheck(room,num){
+  state.pending={room,num};
+  const key=rKey(state.day,state.period,room,num);
+  const res=state.reservations[key];
+  const lbl=room==='ai'?'AI실':'MARIA실';
+  document.getElementById('pwSub').textContent=`${DAYS[state.day]}요일 ${PERIODS[state.period]} · ${lbl} ${num}번 (${res.grade} ${res.name})`;
+  document.getElementById('pwInput').value='';
+  document.getElementById('pwErr').style.display='none';
+  document.getElementById('pwModal').classList.add('show');
+  setTimeout(()=>document.getElementById('pwInput').focus(),80);
+}
+
+function confirmPwCheck(){
+  const input=document.getElementById('pwInput').value;
+  const {room,num}=state.pending;
+  const key=rKey(state.day,state.period,room,num);
+  const res=state.reservations[key];
+  if(!res){ closeModal('pwModal'); return; }
+
+  if(input===res.password){
+    closeModal('pwModal');
+    const lbl=room==='ai'?'AI실':'MARIA실';
+    showCancelConfirm(
+      `${DAYS[state.day]}요일 ${PERIODS[state.period]} · ${lbl} ${num}번 (${res.grade} ${res.name})`,
+      ()=>apiCancel(key)
+    );
+  } else {
+    document.getElementById('pwErr').textContent='비밀번호가 일치하지 않습니다. 다시 입력해주세요.';
+    document.getElementById('pwErr').style.display='block';
+    document.getElementById('pwInput').value='';
+    document.getElementById('pwInput').focus();
+  }
+}
+
+function showCancelConfirm(sub,cb){
+  document.getElementById('cancelSub').textContent=sub;
+  state.cancelCallback=cb;
+  document.getElementById('cancelModal').classList.add('show');
+}
+function confirmCancel(){
+  if(state.cancelCallback) state.cancelCallback();
+  state.cancelCallback=null; closeModal('cancelModal');
+}
+
+function openAdminCancel(room,num){
+  const key=rKey(state.day,state.period,room,num);
+  const res=state.reservations[key];
+  const lbl=room==='ai'?'AI실':'MARIA실';
+  showCancelConfirm(
+    `${DAYS[state.day]}요일 ${PERIODS[state.period]} · ${lbl} ${num}번 (${res.grade} ${res.name}) · 비밀번호: ${res.password}`,
+    ()=>apiCancel(key)
+  );
+}
+
+function adminCancelDirect(key){
+  const res=state.reservations[key];
+  if(!res) return;
+  const parts=key.split('-');
+  const lbl=parts[2]==='ai'?'AI실':'MARIA실';
+  showCancelConfirm(
+    `${DAYS[parts[0]]}요일 ${PERIODS[parts[1]]} · ${lbl} ${parts[3]}번 (${res.grade} ${res.name}) · 비밀번호: ${res.password}`,
+    ()=>apiCancel(key)
+  );
+}
+
+function closeModal(id){ document.getElementById(id).classList.remove('show'); }
+
+document.querySelectorAll('.modal-overlay').forEach(el=>
+  el.addEventListener('click',e=>{ if(e.target===el) el.classList.remove('show'); }));
+
+document.getElementById('inGrade').addEventListener('keydown',e=>{ if(e.key==='Enter') document.getElementById('inName').focus(); });
+document.getElementById('inName' ).addEventListener('keydown',e=>{ if(e.key==='Enter') document.getElementById('inPw').focus(); });
+document.getElementById('inPw'   ).addEventListener('keydown',e=>{ if(e.key==='Enter') confirmReserve(); });
+document.getElementById('pwInput').addEventListener('keydown',e=>{ if(e.key==='Enter') confirmPwCheck(); });
+document.getElementById('adminPwInput').addEventListener('keydown',e=>{ if(e.key==='Enter') confirmAdminLogin(); });
+
+// ── 관리자 로그인 ──
+function toggleAdmin(){
+  if(state.isAdmin){ state.isAdmin=false; render(); return; }
+  document.getElementById('adminPwInput').value='';
+  document.getElementById('adminPwErr').style.display='none';
+  document.getElementById('adminLoginModal').classList.add('show');
+  setTimeout(()=>document.getElementById('adminPwInput').focus(),80);
+}
+function confirmAdminLogin(){
+  const pw=document.getElementById('adminPwInput').value;
+  if(pw===ADMIN_PW){
+    state.isAdmin=true; closeModal('adminLoginModal'); render();
+  } else {
+    document.getElementById('adminPwErr').textContent='비밀번호가 일치하지 않습니다.';
+    document.getElementById('adminPwErr').style.display='block';
+    document.getElementById('adminPwInput').value='';
+    document.getElementById('adminPwInput').focus();
+  }
+}
+
+// ── 시계 & 초기 시간대 ──
+function autoSlot(){
+  const now=new Date(), dow=now.getDay();
+  let day=dow-1; if(dow===0||dow===6) day=0;
+  const mins=now.getHours()*60+now.getMinutes();
+  return { day, period: mins<18*60?'p8':'night' };
+}
+function updateClock(){
+  const now=new Date(), p=n=>String(n).padStart(2,'0');
+  document.getElementById('clockDisplay').textContent=
+    `${now.getFullYear()}.${p(now.getMonth()+1)}.${p(now.getDate())} ${p(now.getHours())}:${p(now.getMinutes())}`;
+}
+
+// ── 초기화 ──
+loadMySeats();
+const init=autoSlot(); state.day=init.day; state.period=init.period;
+fetchData();       // 시트에서 첫 데이터 로드
+updateClock();
+setInterval(updateClock, 30000);
+setInterval(fetchData, 30000);   // 30초마다 자동 갱신
+</script>
+</body>
+</html>
